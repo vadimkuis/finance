@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Мои Финансы">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23007AFF' width='100' height='100' rx='20'/><text y='.9em' font-size='90' x='15'>💰</text></svg>">
+    <title>Мои Финансы</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg-primary: #F2F2F7; --bg-secondary: #FFFFFF; --text-primary: #000000;
+            --text-secondary: #8E8E93; --separator: #E5E5EA; --ios-blue: #007AFF;
+            --ios-red: #FF3B30; --ios-green: #34C759; --ios-orange: #FF9500;
+        }
+        body.dark {
+            --bg-primary: #000000; --bg-secondary: #1C1C1E; --text-primary: #FFFFFF;
+            --text-secondary: #8E8E93; --separator: #38383A;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+            background-color: var(--bg-primary); color: var(--text-primary);
+            padding-bottom: calc(90px + env(safe-area-inset-bottom));
+            -webkit-tap-highlight-color: transparent; transition: background-color 0.3s ease, color 0.3s ease;
+        }
+        ::-webkit-scrollbar { display: none; }
+        
+        #lockScreen { position: fixed; inset: 0; z-index: 9999; background: var(--bg-primary); display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.3s; }
+        #lockScreen.hidden { opacity: 0; pointer-events: none; }
+        .pin-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--text-primary); margin: 0 8px; transition: all 0.2s; }
+        .pin-dot.filled { background: var(--ios-blue); border-color: var(--ios-blue); }
+        .pin-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-top: 40px; }
+        .pin-btn { width: 75px; height: 75px; border-radius: 50%; background: var(--bg-secondary); display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 300; border: none; color: var(--text-primary); box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .pin-btn:active { background: var(--separator); }
+
+        .header-bg { background: rgba(242, 242, 247, 0.8); }
+        body.dark .header-bg { background: rgba(28, 28, 30, 0.9); }
+        
+        .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(249, 249, 249, 0.94); backdrop-filter: blur(20px); border-top: 0.5px solid var(--separator); z-index: 1000; padding-bottom: env(safe-area-inset-bottom); }
+        body.dark .tab-bar { background: rgba(28, 28, 30, 0.94); }
+        .tab-item { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 50px; color: var(--text-secondary); font-size: 10px; }
+        .tab-item.active { color: var(--ios-blue); }
+        .tab-item i { font-size: 22px; margin-bottom: 2px; }
+
+        .ios-card { background: var(--bg-secondary); border-radius: 12px; margin: 12px 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .ios-list-item { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 0.5px solid var(--separator); background: var(--bg-secondary); }
+        .ios-list-item:last-child { border-bottom: none; }
+
+        .ios-btn { background: var(--ios-blue); color: white; padding: 14px; border-radius: 12px; font-weight: 600; text-align: center; display: block; width: 100%; border: none; font-size: 17px; }
+        .ios-btn-destructive { background: var(--ios-red); }
+        .ios-btn-outline { background: transparent; border: 1px solid var(--separator); color: var(--text-primary); }
+        
+        input, select, textarea { background: #E5E5EA; border: none; border-radius: 10px; padding: 12px 16px; font-size: 17px; width: 100%; box-sizing: border-box; margin-bottom: 12px; color: var(--text-primary); font-family: inherit; }
+        body.dark input, body.dark select, body.dark textarea { background: #2C2C2E; color: white; }
+        input:focus { outline: none; box-shadow: 0 0 0 2px var(--ios-blue); }
+
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 2000; display: none; align-items: flex-end; opacity: 0; transition: opacity 0.3s; }
+        .modal-overlay.active { display: flex; opacity: 1; }
+        .modal-content { background: var(--bg-primary); width: 100%; border-top-left-radius: 20px; border-top-right-radius: 20px; padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94); max-height: 90vh; overflow-y: auto; }
+        .modal-overlay.active .modal-content { transform: translateY(0); }
+        .modal-handle { width: 36px; height: 5px; background: #C7C7CC; border-radius: 2.5px; margin: 0 auto 16px; }
+
+        .badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+        
+        .finance-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 15px; }
+        .finance-row.total { border-top: 0.5px solid var(--separator); margin-top: 8px; padding-top: 12px; font-weight: 700; font-size: 17px; }
+        .finance-label { color: var(--text-secondary); }
+        .cat-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: white; font-size: 16px; flex-shrink: 0; }
+        
+        .toggle-switch { position: relative; width: 51px; height: 31px; background: #E5E5EA; border-radius: 16px; cursor: pointer; transition: background 0.3s; }
+        .toggle-switch.active { background: var(--ios-green); }
+        .toggle-switch::after { content: ''; position: absolute; width: 27px; height: 27px; background: white; border-radius: 50%; top: 2px; left: 2px; transition: transform 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .toggle-switch.active::after { transform: translateX(20px); }
+
+        .theme-selector { display: flex; background: var(--separator); border-radius: 8px; padding: 2px; margin-top: 8px; }
+        .theme-btn { flex: 1; text-align: center; padding: 8px 0; font-size: 13px; font-weight: 600; color: var(--text-secondary); border-radius: 6px; cursor: pointer; transition: all 0.2s; }
+        .theme-btn.active { background: var(--bg-secondary); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+
+        .month-nav-btn { background: none; border: none; color: var(--ios-blue); font-size: 20px; padding: 10px; cursor: pointer; }
+        #toast { position: fixed; bottom: 100px; left: 16px; right: 16px; z-index: 3000; background: rgba(0,0,0,0.85); color: white; padding: 14px 20px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 10px 20px rgba(0,0,0,0.2); transform: translateY(200px); transition: transform 0.3s ease-out; backdrop-filter: blur(10px); }
+        #toast.show { transform: translateY(0); }
+        
+        .fab { position: fixed; bottom: calc(100px + env(safe-area-inset-bottom)); right: 20px; width: 56px; height: 56px; border-radius: 50%; background: var(--ios-blue); color: white; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 12px rgba(0, 122, 255, 0.4); z-index: 999; border: none; }
+        
+        .loan-strategy { background: var(--bg-primary); border-radius: 8px; padding: 12px; margin-top: 8px; border: 1px solid var(--separator); }
+        .strategy-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+        .strategy-highlight { color: var(--ios-green); font-weight: 700; }
+        .strategy-warning { color: var(--ios-orange); font-weight: 700; }
+        
+        .tag-pill { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; background: var(--separator); color: var(--text-secondary); margin-left: 4px; }
+        .filter-pill { display: inline-block; padding: 4px 10px; background: var(--ios-blue); color: white; border-radius: 20px; font-size: 12px; margin-right: 6px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="lockScreen" class="hidden">
+        <i class="fas fa-lock text-4xl mb-4 text-gray-400"></i>
+        <h2 class="text-lg font-bold">Введите PIN-код</h2>
+        <div id="pinDisplay" class="flex mt-6"><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div></div>
+        <div id="pinError" class="text-red-500 text-xs mt-2 h-4"></div>
+        <div class="pin-keypad">
+            <button onclick="pinInput(1)" class="pin-btn">1</button><button onclick="pinInput(2)" class="pin-btn">2</button><button onclick="pinInput(3)" class="pin-btn">3</button>
+            <button onclick="pinInput(4)" class="pin-btn">4</button><button onclick="pinInput(5)" class="pin-btn">5</button><button onclick="pinInput(6)" class="pin-btn">6</button>
+            <button onclick="pinInput(7)" class="pin-btn">7</button><button onclick="pinInput(8)" class="pin-btn">8</button><button onclick="pinInput(9)" class="pin-btn">9</button>
+            <button class="pin-btn" style="background:transparent; box-shadow:none;"></button>
+            <button onclick="pinInput(0)" class="pin-btn">0</button>
+            <button onclick="pinDelete()" class="pin-btn" style="font-size: 20px;"><i class="fas fa-backspace"></i></button>
+        </div>
+    </div>
+
+    <div id="toast" onclick="hideToast()"><span id="toastMessage">Изменения сохранены</span><button onclick="undoAction()" class="text-yellow-400 font-bold text-sm ml-4">ОТМЕНИТЬ</button></div>
+
+    <header class="header-bg backdrop-blur-xl sticky top-0 z-50 border-b border-black/5 dark:border-white/10">
+        <div class="px-4 py-3 pt-12" style="padding-top: max(12px, env(safe-area-inset-top));">
+            <div class="flex justify-between items-end">
+                <h1 class="text-3xl font-bold">Мои Финансы</h1>
+                <div class="text-right"><div class="text-xs text-gray-400 uppercase font-medium">Всего средств</div><div id="totalBalanceHeader" class="text-xl font-bold tracking-tight">0.00 BYN</div></div>
+            </div>
+        </div>
+    </header>
+
+    <main id="mainContent" class="pt-2"></main>
+
+    <button id="fab" onclick="openModal('addTransaction')" class="fab hidden"><i class="fas fa-plus"></i></button>
+
+    <nav class="tab-bar">
+        <div class="flex justify-around h-full">
+            <button onclick="switchTab('dashboard')" class="tab-item active" data-tab="dashboard"><i class="fas fa-house"></i><span>Главная</span></button>
+            <button onclick="switchTab('transactions')" class="tab-item" data-tab="transactions"><i class="fas fa-list"></i><span>Операции</span></button>
+            <button onclick="switchTab('goals')" class="tab-item" data-tab="goals"><i class="fas fa-bullseye"></i><span>Цели</span></button>
+            <button onclick="switchTab('debts')" class="tab-item" data-tab="debts"><i class="fas fa-credit-card"></i><span>Долги</span></button>
+            <button onclick="switchTab('analytics')" class="tab-item" data-tab="analytics"><i class="fas fa-chart-pie"></i><span>Ещё</span></button>
+        </div>
+    </nav>
+
+    <div id="actionSheet" class="modal-overlay" onclick="closeModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()"><div class="modal-handle"></div><div id="modalBody"></div></div>
+    </div>
+
+    <datalist id="categoriesList"></datalist>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImport(this)">
+
+    <script>
+        // Default Data Structure
+        let data = { 
+            transactions: [], recurring: [], goals: [], debts: [], budgets: {}, 
+            projects: [],
+            accounts: [ { id: 1, name: 'Наличные', icon: 'fa-wallet' }, { id: 2, name: 'Карта', icon: 'fa-credit-card' }, { id: 3, name: 'Сбережения', icon: 'fa-piggy-bank' } ],
+            rates: { USD: null, RUB: null, date: null }, 
+            settings: { pin: null, lastCheck: null, lastBackupTime: null, theme: 'system' } 
+        };
+        
+        let viewDate = new Date(); let lastDeleted = null; let touchStartX = 0; 
+        let filterState = { type: 'all', account: 0, tag: '' };
+
+        const CATEGORIES = {
+            'Зарплата': { icon: 'fa-briefcase', color: '#34C759', type: 'income' }, 'Фриланс': { icon: 'fa-laptop', color: '#30D158', type: 'income' },
+            'Еда': { icon: 'fa-utensils', color: '#FF9500', type: 'expense' }, 'Транспорт': { icon: 'fa-car', color: '#5856D6', type: 'expense' },
+            'ЖКХ': { icon: 'fa-home', color: '#64D2FF', type: 'expense' }, 'Развлечения': { icon: 'fa-film', color: '#FF2D55', type: 'expense' },
+            'Здоровье': { icon: 'fa-heartbeat', color: '#FF3B30', type: 'expense' }, 'Разное': { icon: 'fa-ellipsis-h', color: '#8E8E93', type: 'expense' },
+            'Доход': { icon: 'fa-plus-circle', color: '#34C759', type: 'income' },
+        };
+
+        const $ = (selector) => document.querySelector(selector);
+        
+        // --- FIXED loadData ---
+        function loadData() {
+            const stored = localStorage.getItem('financeAppMyFinances_V22'); // Changed Key
+            if (stored) {
+                try {
+                    const parsed = JSON.parse(stored);
+                    // Merge with defaults to ensure all keys exist
+                    data = { ...data, ...parsed };
+                } catch (e) {
+                    console.error("Error parsing data", e);
+                }
+            }
+            
+            // Safely initialize arrays/objects if missing (post-merge)
+            if (!data.transactions) data.transactions = [];
+            if (!data.recurring) data.recurring = [];
+            if (!data.goals) data.goals = [];
+            if (!data.debts) data.debts = [];
+            if (!data.budgets) data.budgets = {};
+            if (!data.projects) data.projects = [];
+            if (!data.settings) data.settings = { pin: null, lastCheck: null, lastBackupTime: null, theme: 'system' };
+            if (!data.accounts || data.accounts.length === 0) data.accounts = [ { id: 1, name: 'Наличные', icon: 'fa-wallet' }, { id: 2, name: 'Карта', icon: 'fa-credit-card' }, { id: 3, name: 'Сбережения', icon: 'fa-piggy-bank' } ];
+            if (!data.rates) data.rates = { USD: null, RUB: null, date: null };
+
+            // Data item migration
+            if(data.debts.length > 0 && data.debts[0].term === undefined) data.debts = data.debts.map(d => ({...d, term: null}));
+            data.transactions = data.transactions.map(t => {
+                if(!t.origCurrency) return {...t, origAmount: t.amount, origCurrency: 'BYN', checked: true, accountId: t.accountId || 1, tags: t.tags || []};
+                return {...t, checked: t.checked !== undefined ? t.checked : true, accountId: t.accountId || 1, tags: t.tags || []}; 
+            });
+        }
+
+        function saveData() { localStorage.setItem('financeAppMyFinances_V22', JSON.stringify(data)); updateDatalist(); renderCurrentTab(); }
+
+        function applyTheme() { const theme = data.settings.theme; const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches; if (theme === 'dark' || (theme === 'system' && prefersDark)) document.body.classList.add('dark'); else document.body.classList.remove('dark'); }
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => { if (data.settings.theme === 'system') applyTheme(); });
+        function setTheme(theme) { data.settings.theme = theme; applyTheme(); saveData(); renderAnalytics(); }
+
+        let enteredPin = "";
+        function initApp() { loadData(); applyTheme(); processRecurring(); updateDatalist(); if (data.settings.pin) $('#lockScreen').classList.remove('hidden'); else { renderCurrentTab(); checkBackupReminder(); } }
+        function pinInput(num) { if (enteredPin.length >= 4) return; enteredPin += num; updatePinDots(); if (enteredPin.length === 4) { setTimeout(() => { if (enteredPin === data.settings.pin) { $('#lockScreen').classList.add('hidden'); renderCurrentTab(); checkBackupReminder(); } else { $('#pinError').innerText = "Неверный PIN"; enteredPin = ""; updatePinDots(); $('#pinDisplay').style.transform = "translateX(10px)"; setTimeout(() => $('#pinDisplay').style.transform = "translateX(0)", 100); } }, 200); } }
+        function pinDelete() { enteredPin = enteredPin.slice(0, -1); updatePinDots(); $('#pinError').innerText = ""; }
+        function updatePinDots() { const dots = document.querySelectorAll('.pin-dot'); dots.forEach((dot, i) => i < enteredPin.length ? dot.classList.add('filled') : dot.classList.remove('filled')); }
+
+        function checkBackupReminder() { if(!data.settings.lastBackupTime) return; const lastBackup = new Date(data.settings.lastBackupTime); const now = new Date(); const diffDays = Math.floor((now - lastBackup) / (1000 * 60 * 60 * 24)); if (diffDays >= 7) openModal('backupReminder'); }
+
+        function updateDatalist() { const datalist = $('#categoriesList'); if(!datalist) return; const customCats = new Set(data.transactions.map(t => t.category)); datalist.innerHTML = [...customCats].map(c => `<option value="${c}">`).join(''); }
+
+        function processRecurring() { const today = new Date().toISOString().split('T')[0]; if (data.settings.lastCheck === today) return; let changed = false; const now = new Date(); data.recurring.forEach(temp => { const lastCreatedMonth = new Date(temp.lastCreated).getMonth(); const currentMonth = now.getMonth(); if (lastCreatedMonth < currentMonth || !temp.lastCreated) { const runDate = new Date(now.getFullYear(), now.getMonth(), temp.day); const runDateStr = runDate.toISOString().split('T')[0]; const exists = data.transactions.find(t => t.templateId === temp.id && t.date === runDateStr); if (!exists && now.getDate() >= temp.day) { data.transactions.push({ id: Date.now(), type: temp.type, amount: temp.amount, origAmount: temp.amount, origCurrency: 'BYN', category: temp.category, date: runDateStr, templateId: temp.id, checked: false, accountId: 1, tags: [] }); temp.lastCreated = runDateStr; changed = true; } } }); data.settings.lastCheck = today; if (changed) saveData(); }
+
+        function formatMoney(amount, currency = 'BYN') { const opts = { style: 'currency', currency, maximumFractionDigits: 2 }; try { return new Intl.NumberFormat('be-BY', opts).format(amount); } catch (e) { return `${amount.toFixed(2)} ${currency}`; } }
+        function convertToBYN(amount, currency) { if (currency === 'BYN') return amount; if (currency === 'USD' && data.rates.USD) return amount * data.rates.USD; if (currency === 'RUB' && data.rates.RUB) return amount * data.rates.RUB; return amount; }
+        function getCategoryData(name) { return CATEGORIES[name] || CATEGORIES['Разное']; }
+
+        function calculateMonthStats(date) {
+            const year = date.getFullYear(); const month = date.getMonth();
+            const startOfMonth = new Date(year, month, 1); const endOfMonth = new Date(year, month + 1, 0);
+            let income = 0, expense = 0; let categoryExpenses = {};
+            data.transactions.filter(t => t.type !== 'transfer').forEach(t => {
+                const tDate = new Date(t.date);
+                if (tDate >= startOfMonth && tDate <= endOfMonth) {
+                    const bynAmount = convertToBYN(t.origAmount, t.origCurrency);
+                    if (t.type === 'income') income += bynAmount; else { expense += bynAmount; if (!categoryExpenses[t.category]) categoryExpenses[t.category] = 0; categoryExpenses[t.category] += bynAmount; }
+                }
+            });
+            return { income, expense, categoryExpenses, net: income - expense };
+        }
+        
+        function calculateRunway() {
+            let totalExp = 0; let monthsCounted = 0; const now = new Date();
+            for(let i=1; i<=3; i++) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); const stats = calculateMonthStats(d); if(stats.expense > 0) { totalExp += stats.expense; monthsCounted++; } }
+            if(monthsCounted === 0) return 0;
+            const avgExp = totalExp / monthsCounted;
+            if(avgExp === 0) return 999;
+            return (getTotalBalance() / avgExp);
+        }
+        
+        function calculateYearStats() {
+            const now = new Date();
+            let income = 0, expense = 0;
+            data.transactions.filter(t => new Date(t.date).getFullYear() === now.getFullYear() && t.type !== 'transfer').forEach(t => {
+                const byn = convertToBYN(t.origAmount, t.origCurrency);
+                if(t.type === 'income') income += byn; else expense += byn;
+            });
+            return { income, expense };
+        }
+
+        function calculateNetWorthHistory() {
+            const sorted = [...data.transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+            const history = {};
+            let runningBalance = 0;
+            sorted.forEach(t => {
+                if(t.type === 'transfer') return;
+                const byn = convertToBYN(t.origAmount, t.origCurrency);
+                runningBalance += (t.type === 'income' ? byn : -byn);
+                const monthKey = t.date.substring(0, 7);
+                history[monthKey] = runningBalance;
+            });
+            const nowKey = new Date().toISOString().substring(0,7);
+            if (!history[nowKey]) history[nowKey] = runningBalance; else history[nowKey] = runningBalance;
+            return Object.entries(history).map(([date, balance]) => ({ date, balance }));
+        }
+
+        function calculateSalaryStats() {
+            const now = new Date(); const currentYear = now.getFullYear(); const currentMonthIndex = now.getMonth();
+            let currentYearTotal = 0;
+            data.transactions.filter(t => t.type === 'income').forEach(t => { if (new Date(t.date).getFullYear() === currentYear) currentYearTotal += convertToBYN(t.origAmount, t.origCurrency); });
+            const monthsPassed = currentMonthIndex + 1;
+            const avgCurrentYear = monthsPassed > 0 ? currentYearTotal / monthsPassed : 0;
+            const prevYear = currentYear - 1; let prevYearTotal = 0;
+            data.transactions.filter(t => t.type === 'income').forEach(t => { if (new Date(t.date).getFullYear() === prevYear) prevYearTotal += convertToBYN(t.origAmount, t.origCurrency); });
+            const avgPrevYear = prevYearTotal / 12;
+            const currMonthStats = calculateMonthStats(now);
+            const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const prevMonthStats = calculateMonthStats(prevMonthDate);
+            return { avgCurrentYear, avgPrevYear, currentMonthIncome: currMonthStats.income, prevMonthIncome: prevMonthStats.income };
+        }
+
+        function getAccountBalances() {
+            const balances = {};
+            data.accounts.forEach(acc => balances[acc.id] = 0);
+            data.transactions.forEach(t => {
+                if(t.type === 'transfer') {
+                    if(balances[t.accountId] !== undefined) balances[t.accountId] -= convertToBYN(t.origAmount, t.origCurrency);
+                    if(balances[t.toAccountId] !== undefined) balances[t.toAccountId] += convertToBYN(t.origAmount, t.origCurrency);
+                } else {
+                    if(balances[t.accountId] !== undefined) {
+                         const val = convertToBYN(t.origAmount, t.origCurrency);
+                         balances[t.accountId] += (t.type === 'income' ? val : -val);
+                    }
+                }
+            });
+            return balances;
+        }
+
+        function getTotalBalance() { return Object.values(getAccountBalances()).reduce((a, b) => a + b, 0); }
+        
+        function calculateHealthScore() { const current = calculateMonthStats(new Date()); const totalDebt = data.debts.reduce((s, d) => s + d.remaining, 0); let score = 50; const savingsRate = current.income ? (current.net / current.income) * 100 : 0; if (savingsRate > 20) score += 30; else if (savingsRate > 10) score += 20; else if (savingsRate > 0) score += 10; else score -= 10; let budgetOk = true; Object.keys(data.budgets).forEach(cat => { if((current.categoryExpenses[cat] || 0) > data.budgets[cat]) budgetOk = false; }); if (budgetOk) score += 20; else score -= 10; if (totalDebt > 0) score -= 20; return Math.max(0, Math.min(100, score)); }
+        function getInsights() { const current = calculateMonthStats(new Date()); const insights = []; const rate = current.income ? ((current.net / current.income) * 100).toFixed(0) : 0; if (rate < 0) insights.push({ icon: 'fa-exclamation-triangle', color: 'text-red-500', text: `Отрицательная норма сбережений (${rate}%).` }); else insights.push({ icon: 'fa-check-circle', color: 'text-green-500', text: `Норма сбережений ${rate}%.` }); const runway = calculateRunway(); if(runway < 3 && runway > 0) insights.push({icon: 'fa-parachute-box', color: 'text-orange-500', text: `Запас денег на ${runway.toFixed(1)} мес.`}); return insights; }
+
+        async function fetchRates() { try { const res = await fetch('https://www.nbrb.by/api/exrates/rates?periodicity=0'); const rates = await res.json(); const usd = rates.find(r => r.Cur_Abbreviation === 'USD'); const rub = rates.find(r => r.Cur_Abbreviation === 'RUB'); if (usd && rub) { data.rates.USD = usd.Cur_OfficialRate; data.rates.RUB = rub.Cur_OfficialRate / rub.Cur_Scale; data.rates.date = new Date().toLocaleDateString('ru-RU'); saveData(); } } catch (e) {} }
+
+        function showToast(message) { $('#toastMessage').innerText = message; $('#toast').classList.add('show'); setTimeout(hideToast, 5000); }
+        function hideToast() { $('#toast').classList.remove('show'); }
+        function undoAction() { if (lastDeleted) { data.transactions.push(lastDeleted); lastDeleted = null; saveData(); hideToast(); } }
+
+        function calculateLoanStrategy(principal, annualRate, termMonths) {
+            if (!principal || !termMonths) return null;
+            if (principal <= 0) return null;
+            if (!annualRate || annualRate === 0) {
+                const annuity = principal / termMonths;
+                return { annuity, totalInterest: 0, recommended: annuity, savedMonths: 0, savedMoney: 0 };
+            }
+            const monthlyRate = annualRate / 100 / 12;
+            const annuity = principal * (monthlyRate * Math.pow(1 + monthlyRate, termMonths)) / (Math.pow(1 + monthlyRate, termMonths) - 1);
+            const totalPayment = annuity * termMonths;
+            const totalInterest = totalPayment - principal;
+            const recommended = annuity * 1.10;
+            let monthsWithRec = 0; let balance = principal;
+            while (balance > 0 && monthsWithRec < 600) { balance = balance * (1 + monthlyRate) - recommended; monthsWithRec++; }
+            const savedMonths = termMonths - monthsWithRec;
+            const totalWithRec = recommended * monthsWithRec;
+            const savedMoney = totalPayment - totalWithRec;
+            return { annuity, totalInterest, recommended, savedMonths: savedMonths > 0 ? savedMonths : 0, savedMoney: savedMoney > 0 ? savedMoney : 0 };
+        }
+
+        function renderDashboard() {
+            const current = calculateMonthStats(new Date());
+            const prevDate = new Date(); prevDate.setMonth(prevDate.getMonth() - 1);
+            const prev = calculateMonthStats(prevDate);
+            const expenseTrend = prev.expense === 0 ? 0 : Math.round(((current.expense - prev.expense) / prev.expense) * 100);
+            const healthScore = calculateHealthScore();
+            const insights = getInsights();
+            const salaryStats = calculateSalaryStats();
+            const now = new Date(); const currYear = now.getFullYear(); const prevYear = currYear - 1;
+            const yearDiff = salaryStats.avgPrevYear > 0 ? ((salaryStats.avgCurrentYear - salaryStats.avgPrevYear) / salaryStats.avgPrevYear * 100).toFixed(0) : null;
+            const runway = calculateRunway();
+
+            const accBalances = getAccountBalances();
+            let accountsHtml = data.accounts.map((acc, idx) => `
+                <div class="bg-gray-100 dark:bg-gray-800 rounded-xl p-3 flex justify-between items-center mb-2">
+                    <div class="flex items-center"><div class="w-8 h-8 rounded-full bg-white dark:bg-gray-700 flex items-center justify-center mr-3 shadow-sm"><i class="fas ${acc.icon} text-blue-500 text-sm"></i></div><span class="font-medium">${acc.name}</span></div>
+                    <span class="font-bold">${formatMoney(accBalances[acc.id] || 0)}</span>
+                </div>
+            `).join('');
+
+            return `
+                <div class="section-content px-4 mt-2">
+                    <div class="ios-card p-4 mb-4 flex items-center justify-between">
+                        <div><h3 class="text-sm font-bold text-gray-500 uppercase">Фин. Здоровье</h3><div class="text-2xl font-bold mt-1" style="color: ${healthScore > 70 ? 'var(--ios-green)' : (healthScore > 40 ? 'var(--ios-blue)' : 'var(--ios-red)')}">${healthScore > 70 ? 'Отлично' : (healthScore > 40 ? 'Нормально' : 'Нужен контроль')}</div></div>
+                        <div class="text-right"><div class="text-xs text-gray-400">Запас</div><div class="text-2xl font-bold text-blue-600">${runway > 999 ? '∞' : runway.toFixed(1)} <span class="text-xs font-normal">мес.</span></div></div>
+                    </div>
+                    <div class="ios-card p-4 mb-4">
+                        <div class="flex justify-between items-center mb-3"><h3 class="font-bold text-sm">Мои счета</h3><button onclick="openModal('transfer')" class="text-blue-500 text-xs font-bold"><i class="fas fa-exchange-alt mr-1"></i> Перевод</button></div>
+                        ${accountsHtml}
+                    </div>
+                    <div class="ios-card p-4 mb-4 border-l-4 border-green-500">
+                        <h3 class="text-xs font-bold text-gray-500 uppercase mb-2">Анализ доходов</h3>
+                        <div class="flex justify-between items-end mb-4">
+                            <div><div class="text-xs text-gray-400">Средний доход ${currYear}</div><div class="text-2xl font-bold text-green-600">${formatMoney(salaryStats.avgCurrentYear)}</div></div>
+                            <div class="text-right"><div class="text-xs text-gray-400">vs ${prevYear}</div>${yearDiff !== null ? `<div class="badge ${yearDiff >= 0 ? 'salary-up' : 'salary-down'}">${yearDiff >= 0 ? '▲' : '▼'} ${Math.abs(yearDiff)}%</div>` : ''}</div>
+                        </div>
+                    </div>
+                    ${insights.length > 0 ? `<div class="ios-card p-4 mb-4 bg-blue-50 dark:bg-gray-900 border-blue-100 dark:border-gray-800"><h3 class="font-bold text-sm mb-2 text-blue-600">💡 Инсайты</h3>${insights.map(i => `<div class="flex items-start mb-2 text-sm"><i class="fas ${i.icon} ${i.color} mt-1 mr-2"></i><span>${i.text}</span></div>`).join('')}</div>` : ''}
+                    <div class="ios-card p-4 mb-4">
+                        <h3 class="text-xs font-bold text-gray-500 uppercase mb-2">Текущий месяц</h3>
+                        <div class="finance-row"><span class="finance-label">Доходы</span><div class="text-green-600 font-semibold">+ ${formatMoney(current.income)}</div></div>
+                        <div class="finance-row"><span class="finance-label">Расходы</span><div class="text-right"><div class="text-red-500 font-semibold">- ${formatMoney(current.expense)}</div>${expenseTrend !== 0 ? `<div class="${expenseTrend > 0 ? 'trend-bad' : 'trend-good'}">${expenseTrend > 0 ? '▲' : '▼'} ${Math.abs(expenseTrend)}%</div>` : ''}</div></div>
+                        <div class="finance-row total"><span>Остаток</span><span>${formatMoney(current.net)}</span></div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        function renderTransactions() { 
+            return `<div class="section-content">
+                <div class="px-4 pt-2 pb-0 flex items-center gap-2">
+                    <input type="text" id="searchInput" onkeyup="renderTransactionList()" placeholder="Поиск или #тег..." class="mb-0 flex-1">
+                    <button onclick="openModal('filters')" class="p-3 bg-gray-200 dark:bg-gray-700 rounded-xl text-gray-600"><i class="fas fa-filter"></i></button>
+                </div>
+                <div id="activeFilters" class="px-4 pt-2 flex flex-wrap"></div>
+                <div id="txListContainer" class="mt-2"></div>
+            </div>`; 
+        }
+        
+        function renderTransactionList() { 
+            let filtered = [...data.transactions];
+            if(filterState.type !== 'all') filtered = filtered.filter(t => t.type === filterState.type);
+            if(filterState.account > 0) filtered = filtered.filter(t => t.accountId === filterState.account);
+            if(filterState.tag) filtered = filtered.filter(t => t.tags && t.tags.includes(filterState.tag));
+            
+            const searchInputEl = $('#searchInput');
+            const query = searchInputEl ? searchInputEl.value.toLowerCase() : ''; 
+            filtered = filtered.filter(t => 
+                t.category.toLowerCase().includes(query) || 
+                (t.tags && t.tags.some(tag => tag.toLowerCase().includes(query)))
+            );
+            
+            const sorted = filtered.sort((a, b) => new Date(b.date) - new Date(a.date));
+            const groups = sorted.reduce((acc, tx) => { const date = new Date(tx.date).toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'}); if (!acc[date]) acc[date] = []; acc[date].push(tx); return acc; }, {}); 
+            
+            let filterHtml = '';
+            if(filterState.type !== 'all') filterHtml += `<div class="filter-pill" onclick="resetFilter('type')">${filterState.type === 'income' ? 'Доходы' : 'Расходы'} <i class="fas fa-times ml-1"></i></div>`;
+            if(filterState.account > 0) { const acc = data.accounts.find(a => a.id === filterState.account); if(acc) filterHtml += `<div class="filter-pill" onclick="resetFilter('account')">${acc.name} <i class="fas fa-times ml-1"></i></div>`; }
+            if(filterState.tag) filterHtml += `<div class="filter-pill" onclick="resetFilter('tag')">#${filterState.tag} <i class="fas fa-times ml-1"></i></div>`;
+            $('#activeFilters').innerHTML = filterHtml;
+
+            const container = $('#txListContainer'); if(!container) return; 
+            let html = ``; 
+            if(sorted.length === 0) html += '<div class="text-center text-gray-400 py-10 px-4">Ничего не найдено</div>'; 
+            
+            Object.entries(groups).forEach(([date, items]) => { 
+                html += `<div class="mb-4"><h3 class="px-4 text-xs font-bold text-gray-500 uppercase mb-1">${date}</h3><div class="ios-card divide-y divide-gray-100 dark:divide-gray-800">${items.map(tx => { 
+                    const cat = getCategoryData(tx.category); 
+                    const tagsHtml = tx.tags && tx.tags.length > 0 ? tx.tags.map(t => `<span class="tag-pill">#${t}</span>`).join('') : '';
+                    const account = data.accounts.find(a => a.id === tx.accountId);
+                    return `<div class="ios-list-item border-0">
+                                <div class="flex items-center"><div class="cat-icon mr-3" style="background: ${tx.type === 'transfer' ? '#8E8E93' : cat.color}20; color: ${tx.type === 'transfer' ? '#8E8E93' : cat.color}"><i class="fas ${tx.type === 'transfer' ? 'fa-exchange-alt' : cat.icon}"></i></div><div><div class="font-medium">${tx.type === 'transfer' ? 'Перевод' : tx.category}</div><div class="text-xs text-gray-400">${account ? account.name : ''} ${tagsHtml}</div></div></div>
+                                <div class="flex items-center"><div class="text-right mr-3 font-semibold ${tx.type === 'income' ? 'text-green-600' : (tx.type === 'transfer' ? 'text-gray-500' : '')}">${tx.type === 'income' ? '+' : (tx.type === 'transfer' ? '↔' : '-')} ${tx.type === 'transfer' ? '' : formatMoney(tx.amount)}</div><button class="checked-icon" onclick="toggleChecked(${tx.id})"><i class="fas ${tx.checked ? 'fa-check-circle' : 'fa-circle'}"></i></button></div>
+                            </div>`; 
+                }).join('')}</div></div>`; 
+            }); 
+            container.innerHTML = html; 
+        }
+
+        function resetFilter(key) { if(key === 'type') filterState.type = 'all'; if(key === 'account') filterState.account = 0; if(key === 'tag') filterState.tag = ''; renderTransactionList(); }
+        function toggleChecked(id) { const tx = data.transactions.find(t => t.id === id); if(tx) { tx.checked = !tx.checked; saveData(); } }
+        
+        function renderGoals() { return `<div class="section-content"><button onclick="openModal('addGoal')" class="ios-btn m-4 mb-0"><i class="fas fa-plus mr-2"></i>Цель</button><div class="mt-4">${data.goals.map(g => `<div class="ios-card p-4 mb-3"><div class="flex justify-between items-start mb-2"><div><span class="badge badge-${g.currency.toLowerCase()}">${g.currency}</span><h3 class="font-bold text-lg mt-1">${g.name}</h3></div><button onclick="deleteGoal(${g.id})" class="text-gray-300"><i class="fas fa-trash"></i></button></div><div class="mb-2"><div class="h-2 bg-gray-200 rounded-full"><div class="h-full bg-blue-500 rounded-full" style="width: ${Math.min(g.current/g.target*100, 100)}%"></div></div></div><div class="flex justify-between items-end"><div><div class="text-xl font-bold">${formatMoney(g.current, g.currency)}</div></div><button onclick="openModal('depositGoal', {id: ${g.id}})" class="bg-blue-100 dark:bg-blue-900 text-blue-700 font-bold px-4 py-2 rounded-lg text-sm">Пополнить</button></div></div>`).join('')}</div></div>`; }
+        
+        function renderDebts() { 
+            const sortedDebts = [...data.debts].sort((a, b) => b.interest - a.interest);
+            return `<div class="section-content">
+                <div class="flex gap-2 m-4 mb-0"><button onclick="openModal('addDebt')" class="ios-btn ios-btn-destructive flex-1"><i class="fas fa-plus mr-2"></i>Долг</button></div>
+                <div class="mt-2">${sortedDebts.map(d => {
+                    let strategyHtml = '';
+                    if(d.term) {
+                        const principal = d.remaining > 0 ? d.remaining : d.total;
+                        const strat = calculateLoanStrategy(principal, d.interest || 0, d.term);
+                        if(strat) {
+                            strategyHtml = `
+                                <div class="loan-strategy">
+                                    <div class="strategy-row"><span>Обяз. платеж:</span><span class="font-bold">${formatMoney(strat.annuity)}</span></div>
+                                    <div class="strategy-row text-gray-400"><span>Переплата (ост.):</span><span>${formatMoney(strat.totalInterest)}</span></div>
+                                    ${strat.savedMoney > 0 ? `<div class="strategy-row border-t border-gray-200 dark:border-gray-700 pt-2 mt-2"><span>💡 Рекомендация:</span><span class="strategy-highlight">${formatMoney(strat.recommended)}</span></div><div class="strategy-row text-xs text-gray-500"><span>Сэкономите:</span><span class="strategy-warning">${formatMoney(strat.savedMoney)} и ${strat.savedMonths} мес.</span></div>` : ''}
+                                </div>`;
+                        }
+                    }
+                    return `<div class="ios-card p-4 mb-3 border-l-4 ${d.remaining <= 0 ? 'border-green-500 opacity-60' : 'border-red-500'}">
+                        <div class="flex justify-between items-center"><div><h3 class="font-bold text-lg">${d.name}</h3><div class="text-xs text-gray-400">${d.type} ${d.interest ? `${d.interest}%` : ''}</div></div>
+                        <div class="text-red-600 font-bold text-lg">${formatMoney(d.remaining)}</div></div>
+                        ${strategyHtml}
+                        ${d.remaining > 0 ? `<button onclick="payDebt(${d.id})" class="w-full mt-3 bg-gray-100 dark:bg-gray-700 font-medium py-2 rounded-lg text-sm">Внести платеж</button>` : '<div class="text-center text-green-600 font-bold mt-2 text-sm">ПОГАШЕНО</div>'}
+                    </div>`;
+                }).join('')}</div>
+            </div>`; 
+        }
+
+        function renderAnalytics() { 
+            const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"]; 
+            const yearStats = calculateYearStats();
+            
+            let projectHtml = '';
+            if(data.projects.length > 0){
+                projectHtml = `<h3 class="px-4 text-xs font-bold text-gray-500 uppercase mt-6 mb-2">Проекты</h3><div class="space-y-2 px-4">${data.projects.map(p => { const spent = data.transactions.filter(t => t.projectId === p.id).reduce((s, t) => s + convertToBYN(t.origAmount, t.origCurrency), 0); return `<div class="ios-card p-3 mb-0"><div class="flex justify-between items-center"><span class="font-bold">${p.name}</span><button onclick="deleteProject(${p.id})" class="text-red-400 text-xs"><i class="fas fa-times"></i></button></div><div class="text-xs text-gray-400 mt-1">Потрачено: ${formatMoney(spent)}</div></div>`; }).join('')}</div>`;
+            }
+            
+            let budgetListHtml = '';
+            if (Object.keys(data.budgets).length > 0) {
+                 budgetListHtml = Object.keys(data.budgets).map(k => 
+                    `<div class="flex justify-between items-center mb-1 text-sm">
+                        <span>${k}</span>
+                        <div class="flex items-center gap-2">
+                            <span>${formatMoney(data.budgets[k])}</span>
+                            <i class="fas fa-times text-red-400 cursor-pointer" onclick="removeBudget('${k}')"></i>
+                        </div>
+                    </div>`).join('');
+            } else {
+                budgetListHtml = '<div class="text-xs text-gray-400">Бюджеты не заданы</div>';
+            }
+
+            return `<div class="section-content">
+                <div class="flex items-center justify-center py-2"><button onclick="changeMonth(-1)" class="month-nav-btn"><i class="fas fa-chevron-left"></i></button><div class="font-bold text-lg px-4">${monthNames[viewDate.getMonth()]} ${viewDate.getFullYear()}</div><button onclick="changeMonth(1)" class="month-nav-btn"><i class="fas fa-chevron-right"></i></button></div>
+                
+                <!-- Year Stats -->
+                <div class="ios-card p-4 mb-4">
+                    <h3 class="font-bold text-sm mb-2 text-gray-500">Итоги ${new Date().getFullYear()}</h3>
+                    <div class="flex justify-between">
+                        <div><div class="text-xs text-gray-400">Доход</div><div class="font-bold text-green-600">${formatMoney(yearStats.income)}</div></div>
+                        <div class="text-right"><div class="text-xs text-gray-400">Расход</div><div class="font-bold text-red-500">${formatMoney(yearStats.expense)}</div></div>
+                    </div>
+                </div>
+
+                <div class="ios-card p-4"><h3 class="font-bold mb-2">📈 Динамика</h3><div style="height: 200px;"><canvas id="netWorthChart"></canvas></div></div>
+                <div class="ios-card p-4"><h3 class="font-bold mb-2">Категории</h3><div style="height: 220px;"><canvas id="categoryChart"></canvas></div></div>
+                
+                <button onclick="openModal('addProject')" class="ios-btn ios-btn-outline m-4 mb-0 text-sm py-2">+ Новый проект</button>
+                ${projectHtml}
+                
+                <div class="ios-card p-4 mt-4 mb-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="font-bold text-sm">Управление бюджетом</span>
+                        <button onclick="openModal('addBudget')" class="text-blue-500 text-xs font-bold"><i class="fas fa-plus"></i> Добавить</button>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-2">Лимиты помогают контролировать расходы.</p>
+                    ${budgetListHtml}
+                </div>
+
+                <div class="ios-card p-4 mt-0 mb-4">
+                    <div class="ios-list-item mb-2 border-0 rounded-lg border border-gray-100 flex-col items-start"><div class="flex justify-between w-full mb-1"><span class="font-bold text-sm">Тема</span></div><div class="theme-selector w-full"><div onclick="setTheme('system')" class="theme-btn ${data.settings.theme === 'system' ? 'active' : ''}">Сист.</div><div onclick="setTheme('light')" class="theme-btn ${data.settings.theme === 'light' ? 'active' : ''}">Свет.</div><div onclick="setTheme('dark')" class="theme-btn ${data.settings.theme === 'dark' ? 'active' : ''}>Тём.</div></div></div>
+                    <div class="ios-list-item mb-2 rounded-lg border border-gray-100"><span>PIN-код</span><div onclick="togglePinSettings()" class="toggle-switch ${data.settings.pin ? 'active' : ''}"></div></div>
+                    <div class="flex gap-2 mt-2"><button onclick="exportJSON()" class="ios-btn ios-btn-outline flex-1 text-sm py-2">Бэкап</button><button onclick="triggerImport()" class="ios-btn ios-btn-outline flex-1 text-sm py-2">Загрузить</button></div>
+                </div>
+            </div>`; 
+        }
+        
+        function removeBudget(cat) {
+            if (confirm(`Удалить лимит для "${cat}"?`)) {
+                delete data.budgets[cat];
+                saveData();
+            }
+        }
+
+        function deleteProject(id) { if(confirm('Удалить проект?')) { data.projects = data.projects.filter(p => p.id !== id); saveData(); } }
+        function changeMonth(delta) { const newDate = new Date(viewDate); newDate.setMonth(newDate.getMonth() + delta); viewDate = newDate; renderCurrentTab(); }
+        function togglePinSettings() { if (data.settings.pin) { data.settings.pin = null; saveData(); } else { const pin = prompt("Введите 4-значный PIN:"); if (pin && pin.length === 4 && !isNaN(pin)) { data.settings.pin = pin; saveData(); } else alert("PIN должен состоять из 4 цифр"); } renderCurrentTab(); }
+
+        function openModal(type, params = {}) { 
+            const body = $('#modalBody'); 
+            let html = ''; 
+            
+            if (type === 'addBudget') {
+                const cats = Object.keys(CATEGORIES).filter(c => CATEGORIES[c].type === 'expense');
+                html = `<h2 class="text-xl font-bold text-center mb-4">Новый бюджет</h2>
+                    <label class="text-xs text-gray-500 uppercase font-bold">Категория</label>
+                    <select id="b_cat" class="w-full">${cats.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
+                    <label class="text-xs text-gray-500 uppercase font-bold">Лимит (BYN)</label>
+                    <input type="number" id="b_amt" placeholder="Сумма">
+                    <button onclick="saveBudget()" class="ios-btn mt-2">Сохранить</button>`;
+            }
+            else if (type === 'filters') {
+                html = `<h2 class="text-xl font-bold text-center mb-4">Фильтры</h2>
+                    <label class="text-xs text-gray-500 uppercase font-bold">Тип</label>
+                    <select id="f_type" class="w-full"><option value="all">Все</option><option value="expense" ${filterState.type === 'expense' ? 'selected' : ''}>Расходы</option><option value="income" ${filterState.type === 'income' ? 'selected' : ''}>Доходы</option></select>
+                    <label class="text-xs text-gray-500 uppercase font-bold mt-2 block">Счет</label>
+                    <select id="f_acc" class="w-full"><option value="0">Все счета</option>${data.accounts.map(a => `<option value="${a.id}" ${filterState.account === a.id ? 'selected' : ''}>${a.name}</option>`).join('')}</select>
+                    <button onclick="applyFilters()" class="ios-btn mt-4">Применить</button>`;
+            }
+            else if (type === 'addProject') {
+                html = `<h2 class="text-xl font-bold text-center mb-4">Новый проект</h2><input type="text" id="p_name" placeholder="Название"><input type="number" id="p_budget" placeholder="Бюджет (BYN)"><button onclick="saveProject()" class="ios-btn mt-2">Создать</button>`;
+            }
+            else if (type === 'addTransaction' && params.type === 'transfer') {
+                 html = `<h2 class="text-xl font-bold text-center mb-4">Перевод</h2>
+                    <select id="m_fromAcc" class="w-full">${data.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('')}</select>
+                    <div class="text-center text-gray-300 my-2"><i class="fas fa-arrow-down"></i></div>
+                    <select id="m_toAcc" class="w-full">${data.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('')}</select>
+                    <input type="number" id="m_tAmount" placeholder="Сумма" required>
+                    <input type="date" id="m_tDate" value="${new Date().toISOString().split('T')[0]}">
+                    <button onclick="saveTransfer()" class="ios-btn mt-2">Перевести</button>`;
+            }
+            else if (type === 'backupReminder') { html = `<div class="text-center mb-4"><i class="fas fa-cloud-download-alt text-3xl text-blue-600 my-4"></i><h2 class="text-xl font-bold">Бэкап</h2></div><button onclick="exportJSON(); closeModal();" class="ios-btn mb-2">Скачать</button><button onclick="closeModal()" class="ios-btn ios-btn-outline">Позже</button>`; } 
+            else if (type === 'addTransaction') { 
+                const projectsOpt = data.projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+                html = `<h2 class="text-xl font-bold text-center mb-4">Операция</h2>
+                    <input type="number" id="m_tAmount" placeholder="Сумма" required>
+                    <select id="m_tCurrency" class="w-full"><option value="BYN">BYN</option><option value="USD">USD</option><option value="RUB">RUB</option></select>
+                    <select id="m_tType" class="w-full"><option value="expense">Расход</option><option value="income">Доход</option></select>
+                    <input type="text" id="m_tCat" placeholder="Категория" list="categoriesList">
+                    <input type="text" id="m_tTags" placeholder="Теги (#отпуск)">
+                    <select id="m_tAccount" class="w-full">${data.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('')}</select>
+                    <select id="m_tProject" class="w-full"><option value="0">Без проекта</option>${projectsOpt}</select>
+                    <input type="date" id="m_tDate" value="${new Date().toISOString().split('T')[0]}">
+                    <button onclick="saveTransaction()" class="ios-btn mt-2">Сохранить</button>`; 
+            } else if (type === 'editTransaction') { 
+                const tx = data.transactions.find(t => t.id === params.id);
+                html = `<h2 class="text-xl font-bold text-center mb-4">Редактировать</h2><input type="hidden" id="m_editId" value="${tx.id}">
+                <input type="number" id="m_tAmount" placeholder="Сумма" value="${tx.origAmount}" required>
+                <select id="m_tCurrency" class="w-full"><option value="BYN" ${tx.origCurrency==='BYN'?'selected':''}>BYN</option><option value="USD" ${tx.origCurrency==='USD'?'selected':''}>USD</option><option value="RUB" ${tx.origCurrency==='RUB'?'selected':''}>RUB</option></select>
+                <input type="text" id="m_tCat" placeholder="Категория" value="${tx.category}" list="categoriesList">
+                <input type="text" id="m_tTags" placeholder="Теги (#магазин)" value="${tx.tags ? tx.tags.join(', ') : ''}">
+                <button onclick="updateTransaction()" class="ios-btn mt-2">Обновить</button>`; 
+            } else if (type === 'addDebt') {
+                html = `<h2 class="text-xl font-bold text-center mb-4">Новый долг</h2>
+                    <input type="text" id="m_dName" placeholder="Название">
+                    <input type="number" id="m_dTotal" placeholder="Сумма долга (BYN)" required>
+                    <div class="flex gap-2">
+                        <input type="number" id="m_dInterest" placeholder="Ставка %" class="flex-1" step="0.1">
+                        <input type="number" id="m_dTerm" placeholder="Срок (мес)" class="flex-1">
+                    </div>
+                    <p class="text-xs text-gray-400 -mt-2 mb-2">*Укажите ставку и срок для расчета стратегии.</p>
+                    <button onclick="saveDebt()" class="ios-btn ios-btn-destructive mt-2">Добавить</button>`;
+            } else if (type === 'depositGoal') { const goal = data.goals.find(g => g.id === params.id); html = `<h2 class="text-xl font-bold text-center mb-4">Пополнить</h2><input type="number" id="m_gAmount" placeholder="Сумма"><button onclick="saveGoalDeposit(${goal.id})" class="ios-btn mt-2">Пополнить</button>`; } else if (type === 'addGoal') { html = `<h2 class="text-xl font-bold text-center mb-4">Цель</h2><input type="text" id="m_gName" placeholder="Название"><input type="number" id="m_gTarget" placeholder="Сумма"><select id="m_gCurrency"><option value="BYN">BYN</option><option value="USD">USD</option><option value="RUB">RUB</option></select><button onclick="saveGoal()" class="ios-btn mt-2">Создать</button>`; }
+            body.innerHTML = html; $('#actionSheet').classList.add('active'); 
+        }
+
+        function closeModal(e) { if(!e || e.target.id === 'actionSheet') $('#actionSheet').classList.remove('active'); }
+
+        function applyFilters() { filterState.type = $('#f_type').value; filterState.account = parseInt($('#f_acc').value); closeModal(); renderTransactionList(); }
+        
+        function saveBudget() {
+            const cat = $('#b_cat').value;
+            const amt = parseFloat($('#b_amt').value);
+            if(!amt) return;
+            data.budgets[cat] = amt;
+            saveData();
+            closeModal();
+        }
+
+        function saveProject() { const name = $('#p_name').value; const budget = parseFloat($('#p_budget').value); if(!name || !budget) return; data.projects.push({ id: Date.now(), name, budget }); saveData(); closeModal(); }
+        function handleQuickAdd() { const amount = parseFloat($('#quickAmount').value); const type = window.currentQuickType; const cat = $('#quickCat').value || (type === 'income' ? 'Доход' : 'Разное'); if(!amount) return; data.transactions.push({ id: Date.now(), type, amount, origAmount: amount, origCurrency: 'BYN', category: cat, date: new Date().toISOString().split('T')[0], checked: true, accountId: 1, tags: [] }); saveData(); $('#quickAmount').value = ''; $('#quickCat').value = ''; }
+        function saveTransfer() { const fromId = parseInt($('#m_fromAcc').value); const toId = parseInt($('#m_toAcc').value); const amount = parseFloat($('#m_tAmount').value); const date = $('#m_tDate').value; if(fromId === toId) return alert("Ошибка"); if(!amount) return; data.transactions.push({ id: Date.now(), type: 'transfer', amount, origAmount: amount, origCurrency: 'BYN', category: 'Перевод', date, checked: true, accountId: fromId, toAccountId: toId, tags: [] }); saveData(); closeModal(); }
+
+        function saveTransaction() { 
+            const origAmount = parseFloat($('#m_tAmount').value); 
+            const origCurrency = $('#m_tCurrency').value; 
+            const bynAmount = convertToBYN(origAmount, origCurrency); 
+            const tagsVal = $('#m_tTags').value;
+            const tags = tagsVal ? tagsVal.split(',').map(t => t.trim().replace('#', '')).filter(t => t.length > 0) : [];
+            const tx = { id: Date.now(), amount: bynAmount, origAmount, origCurrency, type: $('#m_tType').value, category: $('#m_tCat').value || 'Разное', date: $('#m_tDate').value, checked: true, accountId: parseInt($('#m_tAccount').value), projectId: parseInt($('#m_tProject').value) || 0, tags };
+            if(!tx.origAmount) return; data.transactions.push(tx); saveData(); closeModal(); 
+        }
+        
+        function updateTransaction() { const id = parseInt($('#m_editId').value); const idx = data.transactions.findIndex(t => t.id === id); if(idx !== -1) { const origAmount = parseFloat($('#m_tAmount').value); const origCurrency = $('#m_tCurrency').value; const tagsVal = $('#m_tTags').value; data.transactions[idx].origAmount = origAmount; data.transactions[idx].origCurrency = origCurrency; data.transactions[idx].amount = convertToBYN(origAmount, origCurrency); data.transactions[idx].type = $('#m_tType').value; data.transactions[idx].category = $('#m_tCat').value; data.transactions[idx].tags = tagsVal ? tagsVal.split(',').map(t => t.trim().replace('#', '')).filter(t => t.length > 0) : []; saveData(); } closeModal(); }
+        
+        function saveDebt() {
+            const debt = { id: Date.now(), name: $('#m_dName').value, total: parseFloat($('#m_dTotal').value), remaining: parseFloat($('#m_dTotal').value), type: 'loan', interest: parseFloat($('#m_dInterest').value || 0), term: parseInt($('#m_dTerm').value || null) };
+            if(!debt.total) return;
+            data.debts.push(debt);
+            saveData(); closeModal();
+        }
+        function saveGoal() { const goal = { id: Date.now(), name: $('#m_gName').value, target: parseFloat($('#m_gTarget').value), currency: $('#m_gCurrency').value, current: 0 }; if(!goal.target) return; data.goals.push(goal); saveData(); closeModal(); }
+        function saveGoalDeposit(id) { const amount = parseFloat($('#m_gAmount').value); const idx = data.goals.findIndex(g => g.id === id); if(idx !== -1 && amount) { data.goals[idx].current += amount; saveData(); } closeModal(); }
+        function deleteTransaction(id) { lastDeleted = data.transactions.find(t => t.id === id); data.transactions = data.transactions.filter(t => t.id !== id); saveData(); showToast("Удалено"); }
+        function deleteGoal(id) { if(confirm('Удалить?')) { data.goals = data.goals.filter(g => g.id !== id); saveData(); } }
+        function payDebt(id) { const amount = prompt("Сумма:"); if (!amount) return; const idx = data.debts.findIndex(d => d.id === id); if (idx !== -1) { data.debts[idx].remaining -= parseFloat(amount); if(data.debts[idx].remaining <= 0) { data.debts[idx].remaining = 0; alert('Погашено!'); } saveData(); } }
+
+        function switchTab(tabName) { document.querySelectorAll('.tab-item').forEach(el => el.classList.remove('active')); document.querySelector(`.tab-item[data-tab="${tabName}"]`).classList.add('active'); viewDate = new Date(); filterState = { type: 'all', account: 0, tag: '' }; renderCurrentTab(); }
+
+        function renderCurrentTab() { 
+            const activeTab = document.querySelector('.tab-item.active').dataset.tab; 
+            const container = document.getElementById('mainContent'); 
+            document.getElementById('totalBalanceHeader').textContent = formatMoney(getTotalBalance()); 
+            const fab = $('#fab'); if(fab) fab.classList.toggle('hidden', activeTab !== 'transactions');
+            switch(activeTab) { 
+                case 'dashboard': container.innerHTML = renderDashboard(); break; 
+                case 'transactions': container.innerHTML = renderTransactions(); setTimeout(renderTransactionList, 10); break; 
+                case 'goals': container.innerHTML = renderGoals(); break; 
+                case 'debts': container.innerHTML = renderDebts(); break; 
+                case 'analytics': container.innerHTML = renderAnalytics(); setTimeout(updateAnalytics, 100); break; 
+            } 
+        }
+
+        function updateAnalytics() {
+            const ctxNet = document.getElementById('netWorthChart'); if(ctxNet) { const history = calculateNetWorthHistory(); const labels = history.map(h => h.date.substring(5) + '.' + h.date.substring(2,4)); const values = history.map(h => h.balance); new Chart(ctxNet, { type: 'line', data: { labels: labels, datasets: [{ label: 'Капитал', data: values, borderColor: '#007AFF', backgroundColor: 'rgba(0, 122, 255, 0.1)', fill: true, tension: 0.3, pointRadius: 3 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: false } } } }); }
+            const ctxCat = document.getElementById('categoryChart'); if(!ctxCat) return; const stats = calculateMonthStats(viewDate); const sortedCats = Object.entries(stats.categoryExpenses).sort((a,b) => b[1] - a[1]).slice(0, 6); if(sortedCats.length > 0) { const colors = sortedCats.map(c => getCategoryData(c[0]).color); new Chart(ctxCat, { type: 'doughnut', data: { labels: sortedCats.map(c => c[0]), datasets: [{ data: sortedCats.map(c => c[1]), backgroundColor: colors, borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } } }); } 
+        }
+        
+        function exportJSON() { data.settings.lastBackupTime = new Date().toISOString(); saveData(); const dataStr = JSON.stringify(data, null, 2); const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr); const link = document.createElement("a"); link.href=dataUri; link.download="my_finances_backup.json"; link.click(); }
+        function triggerImport() { $('#importFile').click(); }
+        function handleImport(input) { const file = input.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = function(e) { try { const imported = JSON.parse(e.target.result); if (imported.transactions) { if(confirm('Заменить данные?')) { data = imported; saveData(); applyTheme(); alert('Готово!'); } } else alert('Неверный файл'); } catch (ex) { alert('Ошибка'); } }; reader.readAsText(file); input.value = ''; }
+
+        document.addEventListener('DOMContentLoaded', () => { loadData(); fetchRates(); initApp(); });
+    </script>
+</body>
+</html>
